@@ -1,37 +1,81 @@
 import csv
-from sys import stderr
+from assertions import *
+from collections import Counter
 
-class NameValueError(Exception):
-    """Raised when name field doesn't exist"""
-    def __init__(self, row_number, row):
-        super().__init__(f"Row {row_number} has no name: {row}")
+# --- Globals --- #
+FILENAME = "employees.csv"
 
-class SalaryValueError(Exception):
-    """Raised when salary field doesn't exist"""
-    def __init__(self, row_number, row):
-        super().__init__(f"Row {row_number} has no salary: {row}")
 
-with open("employees.csv", newline='') as in_file:
-    dialect = csv.Sniffer().sniff(in_file.read(1024))
-    in_file.seek(0)
-    reader = csv.DictReader(in_file, restkey='extra', dialect=dialect)
+# Read CSV file
+with open(FILENAME, newline='') as file1:
+    dialect = csv.Sniffer().sniff(file1.read(1024))
+    file1.seek(0)
 
-    empty_name_count = 0
-    empty_salary_count = 0
-    for i, row in enumerate(reader, start=1):
-        try:
-            if 'name' not in row or not row['name']:
-                raise NameValueError(i, row)
+    # First pass: collect IDs
+    reader1 = csv.DictReader(file1, restkey='extra', dialect=dialect)
+    # employee_ids = [row['eid'] for row in reader1]
+    employee_ids = Counter(row['eid'] for row in reader1)
 
-            if 'salary' not in row or not row['salary']:
-                raise SalaryValueError(i, row)
+    # Reset for actual row-by-row processing
+    file1.seek(0)
+    reader1 = csv.DictReader(file1, restkey='extra', dialect=dialect)
+    field_names = reader1.fieldnames
 
-        except NameValueError as e:
-            print(f"Name Error: {e}", file=stderr)
-            empty_name_count += 1
-        except SalaryValueError as e:
-            print(f"Salary Error: {e}", file=stderr)
-            empty_salary_count += 1
+    # Initialize Limits
+    field_limits = {
+        'hire_date': 2015,
+        'salary': 0
+    }
 
-print(f'Empty Name Violations: {empty_name_count}')
-print(f'Empty Salary Violations: {empty_salary_count}')
+    # Initialize Intra-record Assertions
+    intra_record_rules = {
+        'hire_date': hire_after_birth,
+        'eid': eid_not_reports_to
+    }
+
+    # Initialize Inter-record Assertions
+    inter_record_rules = {
+        'reports_to': manager_is_employee,
+        'eid': employee_ids_unique
+    }
+
+    # Initialize Counts
+    empty_field_counts = {key: 0 for key in field_names} 
+    limit_violation_counts = {key: 0 for key in field_limits}
+    intra_record_counts = {key: 0 for key in intra_record_rules}
+    inter_record_counts = {key: 0 for key in inter_record_rules}
+    
+
+    for i, row in enumerate(reader1, start=1):
+        # Existence Assertions
+        # for field in empty_field_counts:
+            # empty_field_counts[field] += check_empty_field(i, field, row)
+# 
+        # # Lower Limit Assertions
+        # for field, limit in field_limits.items():
+            # limit_violation_counts[field] += check_lower_limit(i, field, row, limit)
+# 
+        # #Intra-record Assertion
+        # for field, rule in intra_record_rules.items():
+            # intra_record_counts[field] += try_intra_rule(i, row, rule)
+
+        #Inter-record Assertion
+        for field, rule in inter_record_rules.items():
+            inter_record_counts[field] += try_inter_rule(i, row, rule, employee_ids)
+
+        
+    #Print Results
+    # print('\n---------- Empty Field Violations ---------')
+    # for field in empty_field_counts:
+        # print(f'Empty {field} violations: {empty_field_counts[field]}')
+    # print('\n---------- Limit Field Violations ---------')
+    # for field in limit_violation_counts:
+        # print(f'Limit {field} violations: {limit_violation_counts[field]}')
+    # print('\n---------- Intra Field Violations ---------')
+    # for field in intra_record_counts:
+        # print(f'Intra {field} violations: {intra_record_counts[field]}')
+    print('\n---------- Inter Field Violations ---------')
+    for field in inter_record_counts:
+        print(f'Inter {field} violations: {inter_record_counts[field]}')
+
+
