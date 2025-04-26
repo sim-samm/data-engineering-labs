@@ -1,81 +1,62 @@
-import csv
-from assertions import *
-from collections import Counter
+import pandas as pd
+import seaborn as sns
+import matplotlib.pyplot as plt
 
-# --- Globals --- #
-FILENAME = "employees.csv"
+employee_frame = pd.read_csv("employees.csv")
 
+#Convert to dates
+employee_frame['hire_date'] = pd.to_datetime(employee_frame['hire_date'], errors='coerce')
+employee_frame['birth_date'] = pd.to_datetime(employee_frame['birth_date'], errors='coerce')
 
-# Read CSV file
-with open(FILENAME, newline='') as file1:
-    dialect = csv.Sniffer().sniff(file1.read(1024))
-    file1.seek(0)
+# Step 2 - Existence
+empty_name_count = employee_frame['name'].isnull().sum()
+empty_salary_count = employee_frame['salary'].isnull().sum()
 
-    # First pass: collect IDs
-    reader1 = csv.DictReader(file1, restkey='extra', dialect=dialect)
-    # employee_ids = [row['eid'] for row in reader1]
-    employee_ids = Counter(row['eid'] for row in reader1)
+# Step 3 - Limits
+early_hire_count = (employee_frame['hire_date'].dt.year < 2015).sum()
+negative_eid_count = (employee_frame['eid'] < 0).sum()
 
-    # Reset for actual row-by-row processing
-    file1.seek(0)
-    reader1 = csv.DictReader(file1, restkey='extra', dialect=dialect)
-    field_names = reader1.fieldnames
+# Step 4 - Intra (within a row)
+invalid_birth_hire_count = (employee_frame['birth_date'] > employee_frame['hire_date']).sum()
+invalid_eid_reporto_count = (employee_frame['eid'] == employee_frame['reports_to']).sum()
 
-    # Initialize Limits
-    field_limits = {
-        'hire_date': 2015,
-        'salary': 0
-    }
+# Step 5 - Inter (within a column)
+invalid_manager_mask = ~employee_frame['reports_to'].isin(employee_frame['eid']) # negate element-wise check
+invalid_manager_count = invalid_manager_mask.sum() 
+repeated_eid_count = employee_frame['eid'].duplicated().sum()
 
-    # Initialize Intra-record Assertions
-    intra_record_rules = {
-        'hire_date': hire_after_birth,
-        'eid': eid_not_reports_to
-    }
+# Step 6 - Summaries
+city_counts = employee_frame['city'].value_counts()
+single_emp_city_count = (city_counts == 1).sum()
+not_two_names_count = (employee_frame['name'].str.split().str.len() != 2).sum() #acces string attribute twice for split and length
 
-    # Initialize Inter-record Assertions
-    inter_record_rules = {
-        'reports_to': manager_is_employee,
-        'eid': employee_ids_unique
-    }
+# Step 7 - Statistical
+employee_frame['salary'] = pd.to_numeric(employee_frame['salary'], errors='coerce')
+salary_clean = employee_frame['salary'].dropna()
+# print(salary_clean.describe())
+# sns.histplot(salary_clean, kde=True, log_scale=(True, False))
+# plt.title("Salary Distribution")
+# plt.xlabel("Salary (log scale)")
+# plt.ylabel("Frequency")
+# plt.show()
 
-    # Initialize Counts
-    empty_field_counts = {key: 0 for key in field_names} 
-    limit_violation_counts = {key: 0 for key in field_limits}
-    intra_record_counts = {key: 0 for key in intra_record_rules}
-    inter_record_counts = {key: 0 for key in inter_record_rules}
-    
-
-    for i, row in enumerate(reader1, start=1):
-        # Existence Assertions
-        # for field in empty_field_counts:
-            # empty_field_counts[field] += check_empty_field(i, field, row)
-# 
-        # # Lower Limit Assertions
-        # for field, limit in field_limits.items():
-            # limit_violation_counts[field] += check_lower_limit(i, field, row, limit)
-# 
-        # #Intra-record Assertion
-        # for field, rule in intra_record_rules.items():
-            # intra_record_counts[field] += try_intra_rule(i, row, rule)
-
-        #Inter-record Assertion
-        for field, rule in inter_record_rules.items():
-            inter_record_counts[field] += try_inter_rule(i, row, rule, employee_ids)
-
-        
-    #Print Results
-    # print('\n---------- Empty Field Violations ---------')
-    # for field in empty_field_counts:
-        # print(f'Empty {field} violations: {empty_field_counts[field]}')
-    # print('\n---------- Limit Field Violations ---------')
-    # for field in limit_violation_counts:
-        # print(f'Limit {field} violations: {limit_violation_counts[field]}')
-    # print('\n---------- Intra Field Violations ---------')
-    # for field in intra_record_counts:
-        # print(f'Intra {field} violations: {intra_record_counts[field]}')
-    print('\n---------- Inter Field Violations ---------')
-    for field in inter_record_counts:
-        print(f'Inter {field} violations: {inter_record_counts[field]}')
+title_lengths = employee_frame['name'].str.len() 
+print(title_lengths.describe())
+sns.histplot(title_lengths, kde=True)
+plt.title("Title Length Distribution")
+plt.xlabel("Title Length")
+plt.ylabel("Frequency")
+plt.show()
 
 
+# Prints
+# print(f'Empty names: {empty_name_count}')
+# print(f'Empty salaries: {empty_salary_count}')
+# print(f'Early hires: {early_hire_count}')
+# print(f'Negative employee ids: {negative_eid_count}')
+# print(f'Invalid birth-hire dates: {invalid_birth_hire_count}')
+# print(f'Invalid eid-reports_to dates: {invalid_eid_reporto_count}')
+# print(f'Invalid managers: {invalid_manager_count}')
+# print(f'Duplicate eids: {repeated_eid_count}')
+# print(f'Single employee cities: {single_emp_city_count}')
+# print(f'More than two names: {not_two_names_count}')
