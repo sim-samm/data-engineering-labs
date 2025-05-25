@@ -178,3 +178,4 @@ cython_debug/
 *.json
 *.csv
 .DS_Store
+*.html
